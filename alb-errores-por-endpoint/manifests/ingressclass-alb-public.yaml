@@ -1,0 +1,39 @@
+# ALB público de EKS Auto Mode con los logs de acceso y de conexión activados y el idle timeout en 120 s.
+# Los atributos van acá y no en un `kubectl patch`: si este manifiesto lo aplica Terraform, Helm o Flux,
+# el próximo apply borra lo que se haya parchado a mano y el ALB deja de escribir logs.
+# Referencia: https://docs.aws.amazon.com/eks/latest/userguide/auto-configure-alb.html
+apiVersion: eks.amazonaws.com/v1
+kind: IngressClassParams
+metadata:
+  name: alb-public
+spec:
+  scheme: internet-facing
+  group:
+    name: public
+  loadBalancerAttributes:
+    - key: access_logs.s3.enabled
+      value: "true"
+    - key: access_logs.s3.bucket
+      value: <LOGS_BUCKET> # output logs_bucket de Terraform
+    - key: access_logs.s3.prefix
+      value: access
+    - key: connection_logs.s3.enabled
+      value: "true"
+    - key: connection_logs.s3.bucket
+      value: <LOGS_BUCKET>
+    - key: connection_logs.s3.prefix
+      value: connection
+    # El keep-alive de las aplicaciones tiene que quedar por encima de este valor, o aparecen 502.
+    - key: idle_timeout.timeout_seconds
+      value: "120"
+---
+apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata:
+  name: alb-public
+spec:
+  controller: eks.amazonaws.com/alb
+  parameters:
+    apiGroup: eks.amazonaws.com
+    kind: IngressClassParams
+    name: alb-public

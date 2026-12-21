@@ -1,0 +1,9 @@
+region           = "us-east-2"
+name             = "demo"
+projection_start = "2026/01/01"
+
+# Amazon Managed Grafana: rol del workspace (aws grafana describe-workspace --query workspace.workspaceRoleArn)
+grafana_principal_arn = "arn:aws:iam::<CUENTA-GRAFANA>:role/<ROL-DEL-WORKSPACE>"
+
+# Opcional: crea el data source y el dashboard. El token va por TF_VAR_grafana_auth.
+grafana_url = "https://<WORKSPACE>.grafana-workspace.us-east-2.amazonaws.com"
