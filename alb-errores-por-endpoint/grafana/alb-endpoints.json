@@ -1,0 +1,373 @@
+{
+  "uid": "alb-endpoints",
+  "title": "ALB: endpoints",
+  "tags": [
+    "alb",
+    "athena"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "editable": true,
+  "refresh": "",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": []
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "label": "Data source",
+        "type": "datasource",
+        "query": "grafana-athena-datasource",
+        "regex": ""
+      },
+      {
+        "name": "host",
+        "label": "Host (LIKE)",
+        "type": "textbox",
+        "query": "%",
+        "current": {
+          "text": "%",
+          "value": "%"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 5
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Consultas a **Athena** sobre los logs de acceso del ALB (tabla `alb_logs.access`, workgroup `grafana`).\n\n- Los logs llegan cada 5 minutos: los últimos minutos pueden faltar.\n- **ALB 504**: el balanceador cortó el pedido al cumplirse el idle timeout (120 s); la aplicación nunca respondió y no queda en sus logs.\n- Cada panel lee todos los días del rango. El dashboard no se refresca solo: usar rangos cortos.\n- Las cantidades por minuto están en las métricas de CloudWatch del ALB."
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "5XX por origen",
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 8
+      },
+      "interval": "5m",
+      "maxDataPoints": 200,
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "${datasource}"
+          },
+          "rawSQL": "SELECT $__timeGroup(from_iso8601_timestamp(time), '$__interval') AS time,\n  count_if(elb_status_code = 504 AND target_status_code = '-') AS \"504 del ALB\",\n  count_if(elb_status_code <> 504 AND target_status_code = '-') AS \"otros 5XX del ALB\",\n  count_if(target_status_code LIKE '5%') AS \"5XX de las aplicaciones\"\nFROM access\nWHERE day BETWEEN $__rawTimeFrom('yyyy/MM/dd') AND $__rawTimeTo('yyyy/MM/dd')\n  AND from_iso8601_timestamp(time) BETWEEN $__timeFrom() AND $__timeTo()\n  AND domain_name LIKE '${host}'\n  AND elb_status_code >= 500\nGROUP BY 1\nORDER BY 1",
+          "format": 0,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default",
+            "resultReuseEnabled": false
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "5XX por endpoint",
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "${datasource}"
+      },
+      "description": "ALB 504: corte por idle timeout. ALB otros: 502/503 sin respuesta de la aplicación. App 5XX: la aplicación respondió con error.",
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 24,
+        "h": 11
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "${datasource}"
+          },
+          "rawSQL": "SELECT domain_name AS host, request_verb AS metodo, coalesce(regexp_replace(url_extract_path(request_url), '/(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{24,}|[0-9]+|(?=[A-Za-z_-]*[0-9])[A-Za-z0-9_-]{20,})(?=/|$)', '/{id}'), '-') AS ruta,\n  count_if(elb_status_code = 504 AND target_status_code = '-') AS alb_504,\n  count_if(elb_status_code <> 504 AND target_status_code = '-') AS alb_otros,\n  count_if(target_status_code LIKE '5%') AS app_5xx,\n  count(*) AS total,\n  max(time) AS ultimo\nFROM access\nWHERE day BETWEEN $__rawTimeFrom('yyyy/MM/dd') AND $__rawTimeTo('yyyy/MM/dd')\n  AND from_iso8601_timestamp(time) BETWEEN $__timeFrom() AND $__timeTo()\n  AND domain_name LIKE '${host}'\n  AND elb_status_code >= 500\nGROUP BY 1, 2, 3\nORDER BY total DESC\nLIMIT 50",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default",
+            "resultReuseEnabled": false
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "metodo"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "método"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "alb_504"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "ALB 504"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "alb_otros"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "ALB otros"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "app_5xx"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "App 5XX"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ultimo"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "último"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "total",
+            "desc": true
+          }
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Rutas más lentas (p95, mínimo 20 pedidos)",
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "${datasource}"
+      },
+      "description": "Tiempo de respuesta de la aplicación (target_processing_time). Excluye websockets y los pedidos que cortó el ALB (sin tiempo de la aplicación).",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 15,
+        "h": 11
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "${datasource}"
+          },
+          "rawSQL": "SELECT domain_name AS host, request_verb AS metodo, coalesce(regexp_replace(url_extract_path(request_url), '/(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{24,}|[0-9]+|(?=[A-Za-z_-]*[0-9])[A-Za-z0-9_-]{20,})(?=/|$)', '/{id}'), '-') AS ruta,\n  count(*) AS pedidos,\n  approx_percentile(target_processing_time, 0.5) AS p50,\n  approx_percentile(target_processing_time, 0.95) AS p95,\n  max(target_processing_time) AS maximo\nFROM access\nWHERE day BETWEEN $__rawTimeFrom('yyyy/MM/dd') AND $__rawTimeTo('yyyy/MM/dd')\n  AND from_iso8601_timestamp(time) BETWEEN $__timeFrom() AND $__timeTo()\n  AND domain_name LIKE '${host}'\n  AND type NOT IN ('ws', 'wss')\n  AND target_processing_time >= 0\nGROUP BY 1, 2, 3\nHAVING count(*) >= 20\nORDER BY p95 DESC\nLIMIT 30",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default",
+            "resultReuseEnabled": false
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "metodo"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "método"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p50"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p95"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "maximo"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "maximo"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "máximo"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      }
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "5XX por empresa (company_id)",
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "${datasource}"
+      },
+      "description": "Solo pedidos con company_id en el query string.",
+      "gridPos": {
+        "x": 15,
+        "y": 24,
+        "w": 9,
+        "h": 11
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "${datasource}"
+          },
+          "rawSQL": "SELECT url_extract_parameter(request_url, 'company_id') AS company_id, coalesce(regexp_replace(url_extract_path(request_url), '/(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{24,}|[0-9]+|(?=[A-Za-z_-]*[0-9])[A-Za-z0-9_-]{20,})(?=/|$)', '/{id}'), '-') AS ruta,\n  count(*) AS errores\nFROM access\nWHERE day BETWEEN $__rawTimeFrom('yyyy/MM/dd') AND $__rawTimeTo('yyyy/MM/dd')\n  AND from_iso8601_timestamp(time) BETWEEN $__timeFrom() AND $__timeTo()\n  AND domain_name LIKE '${host}'\n  AND elb_status_code >= 500\n  AND url_extract_parameter(request_url, 'company_id') IS NOT NULL\nGROUP BY 1, 2\nORDER BY errores DESC\nLIMIT 30",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default",
+            "resultReuseEnabled": false
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      }
+    }
+  ]
+}

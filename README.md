@@ -10,6 +10,7 @@ blogs. Cada artículo vive en su propia carpeta, con un `README.md` que explica 
 | Pre-releases automáticas al mergear | [`github-auto-prerelease/`](github-auto-prerelease/) | GitHub Actions · concurrency · GitHub Apps · releases |
 | Tu cluster kubeadm tiene fecha de vencimiento | [`kubeadm-cert-expiry/`](kubeadm-cert-expiry/) | kubeadm · certificados · TLS · node_exporter · Grafana |
 | Restringir quién despliega a producción | [`github-oidc-restrict-deployers/`](github-oidc-restrict-deployers/) | GitHub Actions · OIDC · AWS IAM · Terraform |
+| Migramos, y el primer día: ¿cómo vemos quién devuelve estos errores? | [`alb-errores-por-endpoint/`](alb-errores-por-endpoint/) | EKS Auto Mode · ALB · Athena · Amazon Managed Grafana · Terraform |
 
 ## Licencia
 
